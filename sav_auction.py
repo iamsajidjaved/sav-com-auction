@@ -86,7 +86,8 @@ def filter_by_tld(domains, tlds):
 def main():
     config = load_config()
     tlds = [t.strip() for t in config.get("filters", "tlds").split(",")]
-    min_age_years = int(config.get("filters", "min_age_years"))
+    check_age = config.get("filters", "enable_web_archive_check").lower() == "true"
+    min_age_years = int(config.get("filters", "min_age_years")) if check_age else 0
     page_rows = int(config.get("query_params", "page_rows"))
     output_file = Path(__file__).parent / "domains.txt"
 
@@ -117,22 +118,29 @@ def main():
         print(f"  TLD matches: {len(tld_matches)} on page {page_num}")
 
         for domain in tld_matches:
-            age = get_domain_age_years(domain)
-            if age is None or age < min_age_years:
-                age_str = f"{age:.1f} years" if age is not None else "no archive data"
-                print(f"    - {domain} ({age_str}, skipped)")
-                time.sleep(0.5)
-                continue
+            age = None
+            if check_age:
+                age = get_domain_age_years(domain)
+                if age is None or age < min_age_years:
+                    age_str = f"{age:.1f} years" if age is not None else "no archive data"
+                    print(f"    - {domain} ({age_str}, skipped)")
+                    time.sleep(0.5)
+                    continue
 
             available = is_domain_available(domain)
             if available:
                 with open(output_file, "a") as f:
-                    f.write(f"{domain} | {int(age)} years\n")
+                    if age is not None:
+                        f.write(f"{domain} | {int(age)} years\n")
+                    else:
+                        f.write(f"{domain}\n")
                     f.flush()
                 count += 1
-                print(f"    + {domain} ({age:.1f} years, available) [saved]")
+                age_info = f"{age:.1f} years, " if age is not None else ""
+                print(f"    + {domain} ({age_info}available) [saved]")
             else:
-                print(f"    - {domain} ({age:.1f} years, registered, skipped)")
+                age_info = f"{age:.1f} years, " if age is not None else ""
+                print(f"    - {domain} ({age_info}registered, skipped)")
             time.sleep(0.5)
 
         if len(listings) < page_rows or page_num >= total_pages:
