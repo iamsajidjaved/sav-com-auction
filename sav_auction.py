@@ -127,7 +127,7 @@ def main():
             available = is_domain_available(domain)
             if available:
                 with open(output_file, "a") as f:
-                    f.write(domain + "\n")
+                    f.write(f"{domain} | {int(age)} years\n")
                     f.flush()
                 count += 1
                 print(f"    + {domain} ({age:.1f} years, available) [saved]")
