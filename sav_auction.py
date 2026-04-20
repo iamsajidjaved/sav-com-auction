@@ -2,6 +2,7 @@ import configparser
 import requests
 import sys
 import time
+import whois
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,6 +59,19 @@ def get_domain_age_years(domain):
     return None
 
 
+def is_domain_available(domain):
+    """Check if a domain is available for registration using WHOIS."""
+    try:
+        w = whois.whois(domain)
+        if w.domain_name is None:
+            return True
+        return False
+    except whois.exceptions.WhoisDomainNotFoundError:
+        return True
+    except Exception:
+        return False
+
+
 def filter_by_tld(domains, tlds):
     filtered = []
     for item in domains:
@@ -101,12 +115,18 @@ def main():
 
         for domain in tld_matches:
             age = get_domain_age_years(domain)
-            if age is not None and age >= min_age_years:
-                all_qualified.append(domain)
-                print(f"    + {domain} ({age:.1f} years)")
-            else:
+            if age is None or age < min_age_years:
                 age_str = f"{age:.1f} years" if age is not None else "no archive data"
                 print(f"    - {domain} ({age_str}, skipped)")
+                time.sleep(0.5)
+                continue
+
+            available = is_domain_available(domain)
+            if available:
+                all_qualified.append(domain)
+                print(f"    + {domain} ({age:.1f} years, available)")
+            else:
+                print(f"    - {domain} ({age:.1f} years, registered, skipped)")
             time.sleep(0.5)
 
         if len(listings) < page_rows or page_num >= total_pages:
