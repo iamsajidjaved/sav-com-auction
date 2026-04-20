@@ -90,9 +90,12 @@ def main():
     page_rows = int(config.get("query_params", "page_rows"))
     output_file = Path(__file__).parent / "domains.txt"
 
-    all_qualified = []
+    count = 0
     page_num = 1
     total_pages = None
+
+    # Clear file at start of each run
+    open(output_file, "w").close()
 
     while True:
         print(f"Fetching page {page_num}{f'/{total_pages}' if total_pages else ''}...")
@@ -123,8 +126,11 @@ def main():
 
             available = is_domain_available(domain)
             if available:
-                all_qualified.append(domain)
-                print(f"    + {domain} ({age:.1f} years, available)")
+                with open(output_file, "a") as f:
+                    f.write(domain + "\n")
+                    f.flush()
+                count += 1
+                print(f"    + {domain} ({age:.1f} years, available) [saved]")
             else:
                 print(f"    - {domain} ({age:.1f} years, registered, skipped)")
             time.sleep(0.5)
@@ -134,11 +140,7 @@ def main():
 
         page_num += 1
 
-    with open(output_file, "w") as f:
-        for domain in all_qualified:
-            f.write(domain + "\n")
-
-    print(f"\nDone. {len(all_qualified)} domains saved to {output_file}")
+    print(f"\nDone. {count} domains saved to {output_file}")
 
 
 if __name__ == "__main__":
