@@ -1,6 +1,8 @@
 import configparser
 import requests
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -37,6 +39,25 @@ def get_auction_listings(config, page_num):
     return None
 
 
+def get_domain_age_years(domain):
+    """Check the Wayback Machine for the earliest snapshot and return domain age in years."""
+    url = f"https://archive.org/wayback/available?url={domain}&timestamp=19900101"
+    try:
+        response = requests.get(url, timeout=15)
+        if response.status_code == 200:
+            data = response.json()
+            snapshot = data.get("archived_snapshots", {}).get("closest", {})
+            timestamp = snapshot.get("timestamp")
+            if timestamp:
+                earliest = datetime.strptime(timestamp[:8], "%Y%m%d").replace(tzinfo=timezone.utc)
+                now = datetime.now(timezone.utc)
+                age_years = (now - earliest).days / 365.25
+                return age_years
+    except requests.RequestException:
+        pass
+    return None
+
+
 def filter_by_tld(domains, tlds):
     filtered = []
     for item in domains:
@@ -51,10 +72,11 @@ def filter_by_tld(domains, tlds):
 def main():
     config = load_config()
     tlds = [t.strip() for t in config.get("filters", "tlds").split(",")]
+    min_age_years = int(config.get("filters", "min_age_years"))
     page_rows = int(config.get("query_params", "page_rows"))
     output_file = Path(__file__).parent / "domains.txt"
 
-    all_filtered = []
+    all_qualified = []
     page_num = 1
     total_pages = None
 
@@ -74,9 +96,18 @@ def main():
         if not listings:
             break
 
-        filtered = filter_by_tld(listings, tlds)
-        all_filtered.extend(filtered)
-        print(f"  Found {len(filtered)} matching domains on page {page_num}")
+        tld_matches = filter_by_tld(listings, tlds)
+        print(f"  TLD matches: {len(tld_matches)} on page {page_num}")
+
+        for domain in tld_matches:
+            age = get_domain_age_years(domain)
+            if age is not None and age >= min_age_years:
+                all_qualified.append(domain)
+                print(f"    + {domain} ({age:.1f} years)")
+            else:
+                age_str = f"{age:.1f} years" if age is not None else "no archive data"
+                print(f"    - {domain} ({age_str}, skipped)")
+            time.sleep(0.5)
 
         if len(listings) < page_rows or page_num >= total_pages:
             break
@@ -84,10 +115,10 @@ def main():
         page_num += 1
 
     with open(output_file, "w") as f:
-        for domain in all_filtered:
+        for domain in all_qualified:
             f.write(domain + "\n")
 
-    print(f"\nDone. {len(all_filtered)} domains saved to {output_file}")
+    print(f"\nDone. {len(all_qualified)} domains saved to {output_file}")
 
 
 if __name__ == "__main__":
